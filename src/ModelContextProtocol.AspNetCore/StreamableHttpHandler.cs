@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.ObjectPool;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using ModelContextProtocol.AspNetCore.Stateless;
@@ -24,7 +25,8 @@ internal sealed class StreamableHttpHandler(
     IOptions<HttpServerTransportOptions> httpServerTransportOptions,
     IDataProtectionProvider dataProtection,
     ILoggerFactory loggerFactory,
-    IServiceProvider applicationServices)
+    IServiceProvider applicationServices,
+    ObjectPool<HttpMcpSession<StreamableHttpServerTransport>> sessionPool)
 {
     private const string McpSessionIdHeaderName = "Mcp-Session-Id";
     private static readonly JsonTypeInfo<JsonRpcError> s_errorTypeInfo = GetRequiredJsonTypeInfo<JsonRpcError>();
@@ -76,7 +78,7 @@ internal sealed class StreamableHttpHandler(
             // Non-stateless sessions get disposed by a DELETE request or the IdleTrackingBackgroundService.
             if (HttpServerTransportOptions.Stateless)
             {
-                await session.DisposeAsync();
+                sessionPool.Return(session);
             }
         }
     }
@@ -121,7 +123,7 @@ internal sealed class StreamableHttpHandler(
         var sessionId = context.Request.Headers[McpSessionIdHeaderName].ToString();
         if (Sessions.TryRemove(sessionId, out var session))
         {
-            await session.DisposeAsync();
+            sessionPool.Return(session);
         }
     }
 
@@ -248,10 +250,11 @@ internal sealed class StreamableHttpHandler(
         context.Features.Set(server);
 
         var userIdClaim = statelessId?.UserIdClaim ?? GetUserIdClaim(context.User);
-        var session = new HttpMcpSession<StreamableHttpServerTransport>(sessionId, transport, userIdClaim, HttpServerTransportOptions.TimeProvider)
-        {
-            Server = server,
-        };
+        
+        // Get session from pool and initialize it
+        var session = sessionPool.Get();
+        session.Initialize(sessionId, transport, userIdClaim, HttpServerTransportOptions.TimeProvider);
+        session.Server = server;
 
         var runSessionAsync = HttpServerTransportOptions.RunSessionHandler ?? RunSessionAsync;
         session.ServerRunTask = runSessionAsync(context, server, session.SessionClosed);

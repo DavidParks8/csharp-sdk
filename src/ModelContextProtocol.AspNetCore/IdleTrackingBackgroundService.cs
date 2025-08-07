@@ -1,6 +1,7 @@
 ﻿using System.Runtime.InteropServices;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.ObjectPool;
 using Microsoft.Extensions.Options;
 using ModelContextProtocol.Server;
 
@@ -8,6 +9,7 @@ namespace ModelContextProtocol.AspNetCore;
 
 internal sealed partial class IdleTrackingBackgroundService(
     StreamableHttpHandler handler,
+    ObjectPool<HttpMcpSession<StreamableHttpServerTransport>> sessionPool,
     IOptions<HttpServerTransportOptions> options,
     IHostApplicationLifetime appLifetime,
     ILogger<IdleTrackingBackgroundService> logger) : BackgroundService
@@ -98,17 +100,13 @@ internal sealed partial class IdleTrackingBackgroundService(
         {
             try
             {
-                List<Task> disposeSessionTasks = [];
-
                 foreach (var (sessionKey, _) in handler.Sessions)
                 {
                     if (handler.Sessions.TryRemove(sessionKey, out var session))
                     {
-                        disposeSessionTasks.Add(DisposeSessionAsync(session));
+                        sessionPool.Return(session);
                     }
                 }
-
-                await Task.WhenAll(disposeSessionTasks);
             }
             finally
             {
@@ -131,20 +129,8 @@ internal sealed partial class IdleTrackingBackgroundService(
         }
 
         LogSessionIdle(session.Id);
-        // Don't slow down the idle tracking loop. DisposeSessionAsync logs. We only await during graceful shutdown.
-        _ = DisposeSessionAsync(session);
-    }
-
-    private async Task DisposeSessionAsync(HttpMcpSession<StreamableHttpServerTransport> session)
-    {
-        try
-        {
-            await session.DisposeAsync();
-        }
-        catch (Exception ex)
-        {
-            LogSessionDisposeError(session.Id, ex);
-        }
+        // Don't slow down the idle tracking loop. ObjectPool handles the return/dispose automatically.
+        sessionPool.Return(session);
     }
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Closing idle session {sessionId}.")]

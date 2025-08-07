@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.ObjectPool;
 using ModelContextProtocol.AspNetCore;
 using ModelContextProtocol.Server;
 
@@ -22,6 +23,15 @@ public static class HttpMcpServerBuilderExtensions
     public static IMcpServerBuilder WithHttpTransport(this IMcpServerBuilder builder, Action<HttpServerTransportOptions>? configureOptions = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
+
+        // Register ObjectPool for session management
+        builder.Services.TryAddSingleton<IPooledObjectPolicy<HttpMcpSession<StreamableHttpServerTransport>>, HttpMcpSessionPooledObjectPolicy>();
+        builder.Services.TryAddSingleton(serviceProvider =>
+        {
+            var policy = serviceProvider.GetRequiredService<IPooledObjectPolicy<HttpMcpSession<StreamableHttpServerTransport>>>();
+            var poolProvider = serviceProvider.GetRequiredService<ObjectPoolProvider>();
+            return poolProvider.Create(policy);
+        });
 
         builder.Services.TryAddSingleton<StreamableHttpHandler>();
         builder.Services.TryAddSingleton<SseHandler>();
