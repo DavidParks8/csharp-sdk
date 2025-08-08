@@ -14,6 +14,7 @@ internal sealed class SseHandler(
     IOptionsFactory<McpServerOptions> mcpServerOptionsFactory,
     IOptions<HttpServerTransportOptions> httpMcpServerOptions,
     IHostApplicationLifetime hostApplicationLifetime,
+    TimeProvider timeProvider,
     ILoggerFactory loggerFactory)
 {
     private readonly ConcurrentDictionary<string, HttpMcpSession<SseResponseStreamTransport>> _sessions = new(StringComparer.Ordinal);
@@ -34,12 +35,11 @@ internal sealed class SseHandler(
         await using var transport = new SseResponseStreamTransport(context.Response.Body, $"{endpointPattern}message?sessionId={sessionId}", sessionId);
 
         var userIdClaim = StreamableHttpHandler.GetUserIdClaim(context.User);
-        await using var httpMcpSession = new HttpMcpSession<SseResponseStreamTransport>();
+        await using var httpMcpSession = new HttpMcpSession<SseResponseStreamTransport>(timeProvider);
         httpMcpSession.Initialize(
             sessionId,
             transport,
-            userIdClaim,
-            httpMcpServerOptions.Value.TimeProvider
+            userIdClaim
         );
 
         if (!_sessions.TryAdd(sessionId, httpMcpSession))

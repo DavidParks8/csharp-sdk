@@ -38,6 +38,9 @@ public static class HttpMcpServerBuilderExtensions
         builder.Services.AddHostedService<IdleTrackingBackgroundService>();
         builder.Services.AddDataProtection();
 
+        // Register TimeProvider for dependency injection
+        builder.Services.TryAddSingleton(TimeProvider.System);
+
         if (configureOptions is not null)
         {
             builder.Services.Configure(configureOptions);

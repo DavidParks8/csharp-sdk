@@ -26,6 +26,7 @@ internal sealed class StreamableHttpHandler(
     IDataProtectionProvider dataProtection,
     ILoggerFactory loggerFactory,
     IServiceProvider applicationServices,
+    TimeProvider timeProvider,
     ObjectPool<HttpMcpSession<StreamableHttpServerTransport>> sessionPool)
 {
     private const string McpSessionIdHeaderName = "Mcp-Session-Id";
@@ -253,7 +254,7 @@ internal sealed class StreamableHttpHandler(
         
         // Get session from pool and initialize it
         var session = sessionPool.Get();
-        session.Initialize(sessionId, transport, userIdClaim, HttpServerTransportOptions.TimeProvider);
+        session.Initialize(sessionId, transport, userIdClaim, timeProvider);
         session.Server = server;
 
         var runSessionAsync = HttpServerTransportOptions.RunSessionHandler ?? RunSessionAsync;

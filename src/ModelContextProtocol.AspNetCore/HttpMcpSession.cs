@@ -1,12 +1,14 @@
-﻿using Microsoft.Extensions.ObjectPool;
+﻿using System.Security.Claims;
+using Microsoft.Extensions.ObjectPool;
 using ModelContextProtocol.AspNetCore.Stateless;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
-using System.Security.Claims;
 
 namespace ModelContextProtocol.AspNetCore;
 
-internal sealed class HttpMcpSession<TTransport> : IResettable, IAsyncDisposable
+internal sealed class HttpMcpSession<TTransport>(TimeProvider timeProvider)
+    : IResettable,
+        IAsyncDisposable
     where TTransport : ITransport
 {
     private int _referenceCount;
@@ -18,7 +20,7 @@ internal sealed class HttpMcpSession<TTransport> : IResettable, IAsyncDisposable
     private string _sessionId = string.Empty;
     private TTransport _transport = default!;
     private UserIdClaim? _userIdClaim;
-    private TimeProvider _timeProvider = TimeProvider.System;
+    private readonly TimeProvider _timeProvider = timeProvider;
 
     public string Id => _sessionId;
     public TTransport Transport => _transport;
@@ -29,23 +31,15 @@ internal sealed class HttpMcpSession<TTransport> : IResettable, IAsyncDisposable
     public bool IsActive => !SessionClosed.IsCancellationRequested && _referenceCount > 0;
     public long LastActivityTicks => _lastActivityTicks;
 
-    private TimeProvider TimeProvider => _timeProvider;
-
     public IMcpServer? Server { get; set; }
     public Task? ServerRunTask { get; set; }
 
-    public void Initialize(
-        string sessionId,
-        TTransport transport,
-        UserIdClaim? userId,
-        TimeProvider timeProvider
-    )
+    public void Initialize(string sessionId, TTransport transport, UserIdClaim? userId)
     {
         _sessionId = sessionId;
         _transport = transport;
         _userIdClaim = userId;
-        _timeProvider = timeProvider;
-        _lastActivityTicks = timeProvider.GetTimestamp();
+        _lastActivityTicks = _timeProvider.GetTimestamp();
     }
 
     public bool TryReset()
@@ -68,7 +62,6 @@ internal sealed class HttpMcpSession<TTransport> : IResettable, IAsyncDisposable
             _sessionId = string.Empty;
             _transport = default!;
             _userIdClaim = null;
-            _timeProvider = TimeProvider.System;
             _lastActivityTicks = 0;
 
             return true;
@@ -98,9 +91,7 @@ internal sealed class HttpMcpSession<TTransport> : IResettable, IAsyncDisposable
                 await ServerRunTask;
             }
         }
-        catch (OperationCanceledException)
-        {
-        }
+        catch (OperationCanceledException) { }
         finally
         {
             try
@@ -118,8 +109,8 @@ internal sealed class HttpMcpSession<TTransport> : IResettable, IAsyncDisposable
         }
     }
 
-    public bool HasSameUserId(ClaimsPrincipal user)
-        => UserIdClaim == StreamableHttpHandler.GetUserIdClaim(user);
+    public bool HasSameUserId(ClaimsPrincipal user) =>
+        UserIdClaim == StreamableHttpHandler.GetUserIdClaim(user);
 
     private sealed class UnreferenceDisposable(HttpMcpSession<TTransport> session) : IDisposable
     {
@@ -129,7 +120,7 @@ internal sealed class HttpMcpSession<TTransport> : IResettable, IAsyncDisposable
             {
                 Interlocked.Exchange(
                     ref session._lastActivityTicks,
-                    session.TimeProvider.GetTimestamp()
+                    session._timeProvider.GetTimestamp()
                 );
             }
         }

@@ -70,8 +70,4 @@ public class HttpServerTransportOptions
     /// </remarks>
     public int MaxIdleSessionCount { get; set; } = 100_000;
 
-    /// <summary>
-    /// Used for testing the <see cref="IdleTimeout"/>.
-    /// </summary>
-    public TimeProvider TimeProvider { get; set; } = TimeProvider.System;
 }

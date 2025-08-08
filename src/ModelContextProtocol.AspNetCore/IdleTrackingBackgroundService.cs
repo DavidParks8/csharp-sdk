@@ -12,6 +12,7 @@ internal sealed partial class IdleTrackingBackgroundService(
     ObjectPool<HttpMcpSession<StreamableHttpServerTransport>> sessionPool,
     IOptions<HttpServerTransportOptions> options,
     IHostApplicationLifetime appLifetime,
+    TimeProvider timeProvider,
     ILogger<IdleTrackingBackgroundService> logger) : BackgroundService
 {
     // The compiler will complain about the parameter being unused otherwise despite the source generator.
@@ -29,7 +30,6 @@ internal sealed partial class IdleTrackingBackgroundService(
 
         try
         {
-            var timeProvider = options.Value.TimeProvider;
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5), timeProvider);
 
             var idleTimeoutTicks = options.Value.IdleTimeout.Ticks;
