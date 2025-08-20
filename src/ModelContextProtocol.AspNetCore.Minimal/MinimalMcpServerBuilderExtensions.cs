@@ -9,13 +9,15 @@ public static class MinimalMcpServerBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.TryAddSingleton<MinimalStreamableHttpHandler>();
-        builder.Services.TryAddSingleton<SessionDispatcherManager>();
-        builder.Services.AddHostedService<SessionIdleReaper>();
-        builder.Services.TryAddSingleton(TimeProvider.System);
-        builder.Services.TryAddSingleton<ISessionStore, DistributedSessionStore>();
-        builder.Services.AddDistributedMemoryCache();
-        // Default to in-memory backplane; users can replace IBackplane via DI for distributed scenarios
-        builder.Services.TryAddSingleton<IBackplane, InMemoryBackplane>();
+        builder.Services.AddMemoryCache();
+        builder.Services.TryAddSingleton<InMemorySessionMessenger>();
+        builder.Services.TryAddSingleton<ISessionMessageForwarder>(sp =>
+            sp.GetRequiredService<InMemorySessionMessenger>()
+        );
+        builder.Services.TryAddSingleton<ISessionMessageReceiver>(sp =>
+            sp.GetRequiredService<InMemorySessionMessenger>()
+        );
+        builder.Services.TryAddSingleton<ISessionStore, DefaultSessionStore>();
         return builder;
     }
 }

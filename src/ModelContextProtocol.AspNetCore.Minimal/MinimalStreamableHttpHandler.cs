@@ -28,8 +28,6 @@ internal sealed class HttpErrorDetail
 
 internal sealed class MinimalStreamableHttpHandler(
     ISessionStore sessions,
-    SessionDispatcherManager dispatcherManager,
-    TimeProvider timeProvider,
     ILogger<MinimalStreamableHttpHandler> logger
 )
 {
@@ -485,7 +483,8 @@ internal sealed class MinimalStreamableHttpHandler(
             switch (propName)
             {
                 case "jsonrpc":
-                    hasJsonRpc = reader.TokenType == JsonTokenType.String
+                    hasJsonRpc =
+                        reader.TokenType == JsonTokenType.String
                         && string.Equals(reader.GetString(), "2.0", StringComparison.Ordinal);
                     if (!hasJsonRpc)
                     {
