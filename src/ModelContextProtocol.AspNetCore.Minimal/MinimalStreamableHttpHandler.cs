@@ -13,18 +13,7 @@ using ModelContextProtocol.Server;
 
 namespace ModelContextProtocol.AspNetCore.Minimal;
 
-// Error envelope types used for HTTP-level errors in Minimal transport
-internal sealed class HttpErrorEnvelope
-{
-    public required HttpErrorDetail Error { get; init; }
-}
-
-internal sealed class HttpErrorDetail
-{
-    public required string Message { get; init; }
-    public required int Code { get; init; }
-    public object? Data { get; init; }
-}
+// Errors are returned using JsonRpcError for consistency with JSON-RPC
 
 internal sealed class MinimalStreamableHttpHandler(
     ISessionStore sessions,
@@ -43,7 +32,7 @@ internal sealed class MinimalStreamableHttpHandler(
             || !ctHeader.Contains("application/json", StringComparison.OrdinalIgnoreCase)
         )
         {
-            await WriteHttpProblemAsync(
+            await WriteErrorAsync(
                 context,
                 StatusCodes.Status415UnsupportedMediaType,
                 "Content-Type must be application/json"
@@ -56,7 +45,7 @@ internal sealed class MinimalStreamableHttpHandler(
         var negotiatedVersion = GetNegotiatedVersionHeader(context);
         if (negotiatedVersion is null)
         {
-            await WriteHttpProblemAsync(
+            await WriteErrorAsync(
                 context,
                 StatusCodes.Status400BadRequest,
                 "Invalid MCP-Protocol-Version"
@@ -76,11 +65,7 @@ internal sealed class MinimalStreamableHttpHandler(
         }
         catch
         {
-            await WriteHttpProblemAsync(
-                context,
-                StatusCodes.Status400BadRequest,
-                "Invalid JSON-RPC"
-            );
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, "Invalid JSON-RPC");
             return;
         }
 
@@ -93,11 +78,7 @@ internal sealed class MinimalStreamableHttpHandler(
             )
         )
         {
-            await WriteHttpProblemAsync(
-                context,
-                StatusCodes.Status400BadRequest,
-                "Invalid JSON-RPC"
-            );
+            await WriteErrorAsync(context, StatusCodes.Status400BadRequest, "Invalid JSON-RPC");
             return;
         }
 
@@ -120,7 +101,7 @@ internal sealed class MinimalStreamableHttpHandler(
             }
             if (!hasSse)
             {
-                await WriteHttpProblemAsync(
+                await WriteErrorAsync(
                     context,
                     StatusCodes.Status406NotAcceptable,
                     "Client must accept text/event-stream for request streaming"
@@ -133,7 +114,7 @@ internal sealed class MinimalStreamableHttpHandler(
         var identity = Minimal.IdentityHasher.Compute(context.User);
         if (identity is null)
         {
-            await WriteHttpProblemAsync(
+            await WriteErrorAsync(
                 context,
                 StatusCodes.Status401Unauthorized,
                 "Authentication required"
@@ -169,16 +150,12 @@ internal sealed class MinimalStreamableHttpHandler(
             var meta = await sessions.TryGetAsync(sessionId, context.RequestAborted);
             if (meta is null || meta.Closed)
             {
-                await WriteHttpProblemAsync(
-                    context,
-                    StatusCodes.Status404NotFound,
-                    "Session not found"
-                );
+                await WriteErrorAsync(context, StatusCodes.Status404NotFound, "Session not found");
                 return;
             }
             if (!string.Equals(meta.ProtocolVersion, negotiatedVersion, StringComparison.Ordinal))
             {
-                await WriteHttpProblemAsync(
+                await WriteErrorAsync(
                     context,
                     StatusCodes.Status400BadRequest,
                     "Invalid protocol version"
@@ -187,7 +164,7 @@ internal sealed class MinimalStreamableHttpHandler(
             }
             if (!string.Equals(meta.IdentityHash, identity.Hash, StringComparison.Ordinal))
             {
-                await WriteHttpProblemAsync(context, StatusCodes.Status403Forbidden, "Forbidden");
+                await WriteErrorAsync(context, StatusCodes.Status403Forbidden, "Forbidden");
                 return;
             }
         }
@@ -203,7 +180,7 @@ internal sealed class MinimalStreamableHttpHandler(
             }
             catch (InvalidOperationException ex)
             {
-                await WriteHttpProblemAsync(context, StatusCodes.Status400BadRequest, ex.Message);
+                await WriteErrorAsync(context, StatusCodes.Status400BadRequest, ex.Message);
                 return;
             }
             context.Response.StatusCode = StatusCodes.Status202Accepted;
@@ -245,11 +222,7 @@ internal sealed class MinimalStreamableHttpHandler(
             {
                 if (!context.Response.HasStarted)
                 {
-                    await WriteHttpProblemAsync(
-                        context,
-                        StatusCodes.Status400BadRequest,
-                        ex.Message
-                    );
+                    await WriteErrorAsync(context, StatusCodes.Status400BadRequest, ex.Message);
                 }
                 else
                 {
@@ -274,11 +247,7 @@ internal sealed class MinimalStreamableHttpHandler(
             return;
         }
 
-        await WriteHttpProblemAsync(
-            context,
-            StatusCodes.Status400BadRequest,
-            "Unknown JSON-RPC message"
-        );
+        await WriteErrorAsync(context, StatusCodes.Status400BadRequest, "Unknown JSON-RPC message");
     }
 
     public async Task HandleGetRequestAsync(HttpContext context)
@@ -301,7 +270,7 @@ internal sealed class MinimalStreamableHttpHandler(
 
         if (string.IsNullOrEmpty(sessionId))
         {
-            await WriteHttpProblemAsync(
+            await WriteErrorAsync(
                 context,
                 StatusCodes.Status400BadRequest,
                 "Missing Mcp-Session-Id"
@@ -312,7 +281,7 @@ internal sealed class MinimalStreamableHttpHandler(
         var negotiatedVersion = GetNegotiatedVersionHeader(context);
         if (negotiatedVersion is null)
         {
-            await WriteHttpProblemAsync(
+            await WriteErrorAsync(
                 context,
                 StatusCodes.Status400BadRequest,
                 "Invalid MCP-Protocol-Version"
@@ -323,7 +292,7 @@ internal sealed class MinimalStreamableHttpHandler(
         var identity = Minimal.IdentityHasher.Compute(context.User);
         if (identity is null)
         {
-            await WriteHttpProblemAsync(
+            await WriteErrorAsync(
                 context,
                 StatusCodes.Status401Unauthorized,
                 "Authentication required"
@@ -334,16 +303,12 @@ internal sealed class MinimalStreamableHttpHandler(
         var meta = await sessions.TryGetAsync(sessionId, context.RequestAborted);
         if (meta is null || meta.Closed)
         {
-            await WriteHttpProblemAsync(
-                context,
-                StatusCodes.Status404NotFound,
-                "Session not found"
-            );
+            await WriteErrorAsync(context, StatusCodes.Status404NotFound, "Session not found");
             return;
         }
         if (!string.Equals(meta.ProtocolVersion, negotiatedVersion, StringComparison.Ordinal))
         {
-            await WriteHttpProblemAsync(
+            await WriteErrorAsync(
                 context,
                 StatusCodes.Status400BadRequest,
                 "Invalid protocol version"
@@ -352,7 +317,7 @@ internal sealed class MinimalStreamableHttpHandler(
         }
         if (!string.Equals(meta.IdentityHash, identity.Hash, StringComparison.Ordinal))
         {
-            await WriteHttpProblemAsync(context, StatusCodes.Status403Forbidden, "Forbidden");
+            await WriteErrorAsync(context, StatusCodes.Status403Forbidden, "Forbidden");
             return;
         }
 
@@ -430,26 +395,24 @@ internal sealed class MinimalStreamableHttpHandler(
         await JsonSerializer.SerializeAsync(context.Response.Body, error, s_json);
     }
 
-    private static async Task WriteHttpProblemAsync(
-        HttpContext context,
-        int statusCode,
-        string message
-    )
+    private static async Task WriteErrorAsync(HttpContext context, int statusCode, string message)
     {
         if (!context.Response.HasStarted)
         {
             context.Response.StatusCode = statusCode;
             context.Response.ContentType = "application/json";
         }
-        var error = new HttpErrorEnvelope
+        // Use standard JSON-RPC error envelope
+        var error = new JsonRpcError
         {
-            Error = new HttpErrorDetail { Message = message, Code = statusCode },
+            Error = new JsonRpcErrorDetail
+            {
+                // Use Invalid Request (-32600) for HTTP-level issues surfaced via this endpoint
+                Code = -32600,
+                Message = message,
+            },
         };
-        await JsonSerializer.SerializeAsync(
-            context.Response.Body,
-            error,
-            MinimalJsonContext.Default.HttpErrorEnvelope
-        );
+        await JsonSerializer.SerializeAsync(context.Response.Body, error, s_json);
     }
 
     private static bool TryClassifyJsonRpc(
